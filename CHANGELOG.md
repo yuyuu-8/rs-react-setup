@@ -131,3 +131,27 @@
   starting with `use` that calls other hooks, while a reducer is a plain pure function.
 - **TODO:** Commit; write the reducer (action union type, `switch`, new array per action, unknown-id case)
   and its tests.
+
+## 2026-12-15 — Saved-locations reducer implemented
+
+- **Did:** Wrote `src/libs/reducer.ts`: a discriminated-union `ReducerAction` (`add`, `delete`, `refresh`,
+  `success`, `error`) and a reducer over `SavedLocation[]` with an explicit `SavedLocation[]` return type.
+  `add` appends (spread), `delete` uses `filter`, `refresh` / `success` / `error` use `map` and replace only
+  the matching item. Review rounds fixed: state typed as one location instead of a list; a module-level
+  `id` counter inside the reducer (impure — ids now come in the payload); results wrapped as
+  `[...state, ...state.map()]`, which duplicated items; `as Status` assertions replaced by a typed `map`
+  callback; unnecessary `?.`; `success` now clears the old `error`. `tsc`, `lint`, `format` are green.
+- **Options considered:** `add` payload as a full `SavedLocation` (the caller sets `status`) vs
+  `SavedLocation` without `status` / `error` with the reducer setting the status. Criterion: who
+  guarantees that a newly saved location is always `success`. Reading: TypeScript utility types (`Omit`).
+- **Decision & justification:** Payload is `Omit<SavedLocation, 'status' | 'error'>` and the reducer sets
+  `status: 'success'` itself — the student's answer to "who guarantees the status": "тогда я могу
+  создавать объект { ...action.value, status: ..., error: undefined }" in the reducer.
+- **Concepts explained:** Reducer input (current state + action = `type` + payload) and output (new
+  state); immutable array updates — `map` to replace one item, `filter` to remove, spread to add — and
+  which array methods mutate; why a counter outside the reducer makes it impure (StrictMode double calls,
+  tests, ids reset after reload); a return-type annotation lets TS catch wrong shapes; `as` switches type
+  checking off; unsafe optional chaining inside a spread.
+- **TODO:** Reducer unit tests; `success` payload still allows `weather: undefined`; behaviour for an
+  unknown `id` (currently returns the list unchanged) to be confirmed in a test; editor format/lint on
+  save set up (Oxc extension, not Prettier).
