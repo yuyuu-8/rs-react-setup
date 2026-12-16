@@ -228,3 +228,86 @@
   `map` / `filter` callbacks.
 - **TODO:** Commit and push; check the CI run on the PR; choose the next step (`useLocalStorage` or
   search + fetch); the `default` branch coverage question.
+
+## 2026-12-16 — Next step: search before persistence
+
+- **Did:** Reducer work committed (`0d8b6dc`). Chose the order of the next steps; no code yet.
+- **Options considered:** `useLocalStorage` first vs the search (input, units selector, Open-Meteo request,
+  search statuses) first. Criteria: what can be seen in the browser right after the step, where saved
+  locations would come from without a search, which step depends on the other.
+- **Decision & justification:** Search first — "чтобы сначала хоть какие-то результаты получать, а потом
+  уже связывать их с хранилищем".
+- **Concepts explained:** —
+- **TODO:** Explore the Open-Meteo API; plan the search slice (components, state, where the request
+  lives).
+
+## 2026-12-16 — Open-Meteo exploration; temperature units
+
+- **Did:** Explored the API in the browser, no code. Geocoding (`/v1/search?name=…`) gives `name`,
+  `latitude`, `longitude`; the forecast (`/v1/forecast?…&current=temperature_2m,weather_code`) gives the
+  temperature and weather code; `fetchedAt` comes from `Date.now()`. A partial name returns several
+  matching cities (seen with a larger `count`); a non-existent city returns HTTP 200 with no `results`
+  field — not an HTTP error, so it is shown to the user as "nothing found".
+- **Options considered:** `SavedLocation.weather.tempC` vs "fetch in the selected units": (A) rename the
+  field to `temp` and store the value in the selected units — breaks the fixed shape; (B) always store
+  °C and convert when displaying by the location's `units`; (C) store whatever came back in `tempC` — the
+  field name lies for `imperial`. Criteria: the fixed `SavedLocation` shape (Feature 4), "fetch in the
+  selected units" (Feature 3), whether stored data is honest, where the conversion lives and how it is
+  tested.
+- **Decision & justification:** (B) — always store Celsius in `tempC` and convert for display: "любой
+  подумает, что это Цельсий, поэтому хранить там Фаренгейты странно". The conversion happens in the
+  result component; test: with `imperial` the UI shows °F, not the stored `tempC` value.
+- **Concepts explained:** An empty search result is a successful response with missing data, so it must
+  be checked in the response body, not via the HTTP status.
+- **TODO:** Confirm how (B) relates to Feature 3's "fetch in the selected units"; which city to take when
+  the geocoding returns several; where the °C→°F conversion function lives.
+
+## 2026-12-16 — Units revised: fetch in selected units, store °C; conversion as pure functions
+
+- **Did:** Planning only, no code.
+- **Options considered:** Keep (B) "always fetch °C" and explain the deviation from Feature 3 in the PR,
+  or fetch in the selected units and normalise to °C before storing. Conversion inside the result
+  component vs a separate pure function. Criteria: the letter of Feature 3, an honest `tempC`, how the
+  conversion is tested, reuse in the saved-locations list.
+- **Decision & justification:** Fetch in the selected units and convert to °C before storing, converting
+  back for display — "если по заданию нужно запрашивать в выбранных, то будем дважды переводить".
+  Conversion lives in a separate pure function (tested like the reducer, reusable for the saved list).
+- **Concepts explained:** —
+- **TODO:** Which geocoding result to use (first vs exact name match) — check how results are ordered
+  (not by `id`: 625144, 2330100, 360686…); both conversion directions (°F→°C to store, °C→°F to show) and
+  rounding.
+
+## 2026-12-16 — Rounding and which geocoding result to use
+
+- **Did:** Planning only. Checked in Node: 32.3 °F → °C gives `0.16666666666666508`; `0.1 + 0.2` is
+  `0.30000000000000004`. Checked the geocoding order on real data: not by `id` and not strictly by
+  population (Minhang, 2.7M, is 4th) — the API ranks by relevance, so the first result is its best guess.
+- **Options considered:** Round when storing vs when displaying; `Math.round` (number) vs `toFixed`
+  (string). First geocoding result vs an exact name match. Criteria: precision lost across repeated
+  conversions, the result type each method returns, what the user most likely meant (e.g. "Paris").
+- **Decision & justification:** Round only when displaying — "если округлять при сохранении, есть риск
+  при нескольких сменах единиц получить другую температуру, хотя фактически она не менялась". Use
+  `toFixed` — "возвращает строку, и это удобнее для вывода". Take the first city — "первый город более
+  крупный и узнаваемый, с большей вероятностью человек искал именно его, а если нет — сам введёт больше
+  символов, чтобы уточнить".
+- **Concepts explained:** Floating-point numbers are stored approximately in binary; compare floats in
+  tests with a tolerance (`toBeCloseTo`), not `toBe`.
+- **TODO:** Write the two conversion functions (°F→°C, °C→°F) in `src/libs/` with tests: known points
+  (32/0, 212/100, −40) and a round trip.
+
+## 2026-12-16 — Temperature converter
+
+- **Did:** `src/libs/temp-converter.ts` with `celsiusToFahrenheit` / `fahrenheitToCelsius` (pure, no
+  rounding) and `src/tests/temp-converter.test.ts`: known points 32 °F → 0 °C, 100 °C → 212 °F, −40, and a
+  °F → °C → °F round trip. Review: the round trip passes with `toEqual` only by luck for 32.3 (320 of
+  1501 values from −40.0 to 110.0 °F come back inexact, e.g. −39.9 → −39.900000000000006); the −40 test
+  compared the two functions with each other, so two identically broken functions (`NaN`) would pass.
+- **Options considered:** How to show a value that rounds to zero from below (`(-0.04).toFixed(1)` is
+  `"-0.0"`): leave it or drop the minus. Deferring it to the display step was offered.
+- **Decision & justification:** Show `0` without a minus — "-0 выглядит странно"; decided now rather than
+  deferred.
+- **Concepts explained:** In a test, the expected value must be known in advance, not computed by other
+  code under test; −40 °F = −40 °C is a fixed point of the two scales; `toEqual` treats `NaN` as equal to
+  `NaN`.
+- **TODO:** Round-trip test with `toBeCloseTo` on a value like −39.9; compare each function with −40;
+  a display-formatting function (round, convert, no "−0"); commit.
