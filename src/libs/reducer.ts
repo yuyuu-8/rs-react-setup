@@ -1,6 +1,6 @@
 import type { SavedLocation } from '../types/saved-location.model';
 
-type ReducerAction =
+export type ReducerAction =
   | { type: 'add'; value: Omit<SavedLocation, 'status' | 'error'> }
   | { type: 'delete'; value: SavedLocation['id'] }
   | { type: 'refresh'; value: SavedLocation['id'] }
@@ -13,14 +13,23 @@ export default function reducer(state: SavedLocation[], action: ReducerAction): 
       return [...state, { ...action.value, status: 'success', error: undefined }];
     }
     case 'delete': {
+      if (!checkIfHaveLocationWithId(state, action.value)) {
+        return state;
+      }
       return state.filter((el) => el.id !== action.value);
     }
     case 'refresh': {
+      if (!checkIfHaveLocationWithId(state, action.value)) {
+        return state;
+      }
       return state.map((el): SavedLocation =>
         el.id === action.value ? { ...el, status: 'loading' } : el,
       );
     }
     case 'success': {
+      if (!checkIfHaveLocationWithId(state, action.value.id)) {
+        return state;
+      }
       return state.map((el): SavedLocation =>
         el.id === action.value.id
           ? { ...el, status: 'success', weather: action.value.weather, error: undefined }
@@ -28,6 +37,9 @@ export default function reducer(state: SavedLocation[], action: ReducerAction): 
       );
     }
     case 'error': {
+      if (!checkIfHaveLocationWithId(state, action.value.id)) {
+        return state;
+      }
       return state.map((el): SavedLocation =>
         el.id === action.value.id ? { ...el, status: 'error', error: action.value.error } : el,
       );
@@ -35,4 +47,8 @@ export default function reducer(state: SavedLocation[], action: ReducerAction): 
     default:
       throw new Error('Unknown action');
   }
+}
+
+function checkIfHaveLocationWithId(state: SavedLocation[], id: string): boolean {
+  return state.some((el: SavedLocation) => el.id === id);
 }

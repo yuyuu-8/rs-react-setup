@@ -155,3 +155,76 @@
 - **TODO:** Reducer unit tests; `success` payload still allows `weather: undefined`; behaviour for an
   unknown `id` (currently returns the list unchanged) to be confirmed in a test; editor format/lint on
   save set up (Oxc extension, not Prettier).
+
+## 2026-12-15 — Reducer tests: first tests and shared test data
+
+- **Did:** Started `src/tests/reducer.test.tsx` with Arrange / Act / Assert tests for `add` and `delete`
+  (3 tests green). Fixed a TS error from literal widening (`state` now typed `SavedLocation[]`) and
+  `fetchedAt` values (numbers, as in the model). Oxlint `max-lines-per-function` warned (70 > 50 lines in
+  the `describe` callback) because the same location object was written out three times.
+- **Options considered:** Shared test data declared above `describe`; one `describe` block per action;
+  disabling the rule for `src/tests/` in `.oxlintrc.json`. Criteria: how many places change when the model
+  gains a field, whether the option fixes the cause or hides the message, readability of `pnpm test`
+  output. CI requires lint with no warnings.
+- **Decision & justification:** Shared test data above `describe` — "чтобы не было повторов, это решает
+  причину, а не просто замалчивает как в случае внесения в исключения".
+- **Concepts explained:** Test anatomy (`describe` / `it` / `expect`, Arrange–Act–Assert, naming a test by
+  the behaviour it checks); `toEqual` (deep content) vs `toBe` (same reference) vs `toHaveLength`;
+  `toEqual` treats missing and `undefined` fields as equal (`toStrictEqual` does not); TS widens literals
+  in an unannotated object to `string`; `Date.now()` is milliseconds since 1970-01-01 UTC, and tests use
+  fixed numbers instead so results are deterministic.
+- **TODO:** Rename the `delete` test; make it prove "the others stay" (more than one item); tests for
+  `refresh`, `success`, `error`, immutability and an unknown `id`.
+
+## 2026-12-16 — Reducer tests completed; unknown `id` behaviour
+
+- **Did:** Reducer tests now use a two-item list (London + Minsk), so each test also proves the other
+  item is untouched; the `success` test starts from an `error` state, so it proves the status change, the
+  new weather and the cleared `error`; removed redundant `length` checks (full `toEqual` covers length),
+  which kept the `describe` callback under the 50-line lint limit; added an immutability test
+  (`not.toBe(state)` + `state` equals a reference built from the original objects). 7 tests green.
+- **Options considered:** For an action whose `id` is not in the list — throw an error, return a new
+  array (current `map` behaviour), or return the same `state`. Criteria: is it a programmer error or a
+  normal user situation (a late response for a deleted city); a `throw` in a reducer is a render error
+  (React runs reducers while rendering) and would hit the Error Boundary; Feature 6 requires ignoring
+  stale responses; a new array means a re-render with nothing changed.
+- **Decision & justification:** Return the same `state` — "это нормальная работа и нам нужно
+  игнорировать устаревший ответ, лучше вернуть тот же массив, чтобы не было лишнего рендера".
+- **Concepts explained:** Mutating the code on purpose to check that a test fails (manual mutation
+  testing); `map` always returns a new array even when nothing matched; `dispatch` queues the action and
+  React computes the new state during render.
+- **TODO:** Implement and test the unknown-`id` behaviour (`toBe(state)`); the effect must ignore stale
+  responses (Feature 6); commit the tests.
+
+## 2026-12-16 — Unknown `id` implemented; parametrized tests
+
+- **Did:** The reducer returns the same `state` when `delete` / `refresh` / `success` / `error` get an id
+  that is not in the list (a helper built on `Array.some`). Tests: a separate `describe('unknown id')` with
+  `it.each<ReducerAction>` over the four actions, each expecting `toBe(state)`; `ReducerAction` is now
+  exported. 11 tests green, lint clean, reducer coverage 95% (only `default` uncovered).
+- **Options considered:** For the extra tests over the 50-line limit — several `describe` blocks,
+  `it.each`, or both. For typing the table (TS widened `type` to `string`) — a typed constant per action,
+  a type parameter on `it.each` (needs `ReducerAction` exported), or `as const`. Criteria: where a typo is
+  reported, extra lines, whether `ReducerAction` is needed outside the reducer later (`dispatch` callers).
+- **Decision & justification:** `describe('unknown id')` + `it.each` — "так короче и семантически
+  логичнее объединить одинаковые действия в одну функцию, в которой только переменные меняются". Typed
+  via `it.each<ReducerAction>`.
+- **Concepts explained:** `it.each(table)(name, fn)` runs one test per row; `$field` in the name
+  template is filled from the row; literal widening applies to any table declared away from the call.
+- **TODO:** Test names for the `it.each` rows (template fields don't exist in the row — all four print
+  `reducer(undefined) → undefined`); rename the helper and the `payload` parameter; commit.
+
+## 2026-12-16 — Reducer step closed
+
+- **Did:** `it.each` rows now have distinct names (`reducer($type) → same array`); the test parameter
+  is named `action`, matching the reducer's signature; the helper is renamed to
+  `checkIfHaveLocationWithId`. All checks green: `tsc`, `lint`, `format`, `verify:harness`, 11 tests,
+  reducer coverage 95% (only the unreachable `default` branch uncovered).
+- **Options considered:** Naming only — no design choice in this step.
+- **Decision & justification:** Unresolved (not student's call) — no decision point in this step.
+- **Concepts explained:** `$field` placeholders must match fields of the row, otherwise they print
+  `undefined`; "payload" means the data inside an action, not the whole action; boolean helpers are
+  often named `is…` / `has…` so conditions read as questions; TS infers the element type in `some` /
+  `map` / `filter` callbacks.
+- **TODO:** Commit and push; check the CI run on the PR; choose the next step (`useLocalStorage` or
+  search + fetch); the `default` branch coverage question.
