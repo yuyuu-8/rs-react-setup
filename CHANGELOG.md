@@ -311,3 +311,32 @@
   `NaN`.
 - **TODO:** Round-trip test with `toBeCloseTo` on a value like −39.9; compare each function with −40;
   a display-formatting function (round, convert, no "−0"); commit.
+
+## 2026-12-16 — Temperature display formatting: plan
+
+- **Did:** Converter tests fixed (each function compared with −40; round trip on −39.6 with
+  `toBeCloseTo`) and committed (`53f1739`). Planned the display-formatting function, no code yet.
+- **Options considered:** Formatting inline in the component vs a pure function in `src/libs/`. Where to
+  detect "minus zero": compare the raw number with 0 (`-0.04 === 0` is `false`), compare after rounding,
+  or check the string returned by `toFixed`.
+- **Decision & justification:** A separate function in `src/libs/` — "форматирование понадобится в
+  нескольких местах, выносим". Detect minus zero on the string returned by `toFixed`.
+- **Concepts explained:** `-0 === 0` is `true`, but the minus in `"-0.0"` comes from a small negative
+  number (e.g. −0.04), which is not equal to 0 before rounding.
+- **TODO:** Define the formatter's inputs and output; write it with tests (incl. the minus-zero case).
+
+## 2026-12-16 — Temperature formatting implemented
+
+- **Did:** `tempFormatter(tempC, units)` in `src/libs/temp-converter.ts`: converts °C → °F for
+  `imperial`, rounds with `toFixed(1)`, shows zero as `0.0` (checked via `+result === 0`, which also
+  catches `"-0.0"`), appends `°C` / `°F`. Tests cover the student's table: 0.1666… imperial → `32.3 °F`,
+  metric → `0.2 °C`, −0.04 and 0.04 → `0.0 °C`, −5.5 → `-5.5 °C` (a real minus is kept).
+- **Options considered:** A default `units = 'metric'` vs a required argument (criterion: every caller
+  has `units`; a default hides a forgotten argument from TS). Function name as an action
+  (`formatTemperature`) vs `tempFormatter`; keeping formatting in `temp-converter.ts` vs its own file.
+- **Decision & justification:** Remove the default so TS reports a missing `units`. Keep the names and
+  the file — "мне всё логично".
+- **Concepts explained:** `+str` converts a string to a number, so the zero check does not depend on the
+  number of decimals; default parameters can hide missing arguments at call sites.
+- **TODO:** Save the signature change and pass `'metric'` in the tests; commit; plan the search
+  (components, search state, where the API request lives).
