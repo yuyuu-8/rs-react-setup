@@ -576,3 +576,85 @@
 - **Concepts explained:** Narrowing a discriminated union after a guard; mutation thinking for guard
   tests.
 - **TODO:** Commit; plan the search hook.
+
+## 2026-12-17 — Search hook `useSearch` (plan + first version)
+
+- **Did:** Search reducer step committed (`c4b507c`). Student planned and wrote
+  `src/hooks/use-search.ts`: `useReducer(searchReducer)`, `search(query, units)` (trims, ignores empty
+  input), `retry()` (re-dispatches `start` from `error`), an effect on the search state that runs only in
+  `loading`, calls `geocode` → `fetchWeather`, dispatches `empty` / `found` / `error`, aborts in
+  cleanup and ignores `AbortError`. Lint, format, tsc clean; no tests yet.
+- **Options considered:** Hook interface (`[state, dispatch]` vs named functions); effect behaviour in
+  non-loading states; two awaits and abort between them; what to do with `AbortError`; `unknown` →
+  string without `as`. Reading: `docs/hooks.md` → `useEffect`, Custom Hooks; react.dev → Fetching data
+  with Effects.
+- **Decision & justification:** `{ state, search, retry }` — "App/SearchBar не должны знать форму
+  действий". Effect exits unless `loading`. `AbortError` is swallowed — "это намеренная отмена (новый
+  поиск/размонтирование), а не сбой". Message via `err instanceof Error ? err.message : String(err)`.
+- **Concepts explained:** —
+- **TODO:** Review: a stale response dispatching into a new `loading`; `instanceof DOMException` across
+  environments; human-readable error text (Feature 3); why `useCallback`; hook tests.
+
+## 2026-12-17 — `useSearch` revised after review; hook test plan
+
+- **Did:** Student added an `ignore` flag (set in cleanup, checked after each `await` and in `catch`),
+  removed `isAbort`/`DOMException`, removed `useCallback`, replaced technical errors with one
+  human-readable `ERROR_MESSAGE` (raw error logged with `console.error`). Lint, format, tsc clean. Test
+  scenarios listed (idle, found, notFound, geocode 500, forecast 500, empty input, Berlin→Paris race,
+  unmount during loading, retry).
+- **Options considered:** Stale-response protection (reducer guard vs `ignore`); detecting abort by
+  error type vs by the effect's own state; where technical errors become human text (API, hook,
+  component); whether `useCallback` is needed.
+- **Decision & justification:** `ignore` — "опоздавший found от Berlin пройдёт охранник (статус-то снова
+  loading)"; abort detected via `ignore` — "тип ошибки не смотрю вообще". Human text in the hook — "это
+  граница между API (технический текст нужен мне в тестах и логах) и UI". `useCallback` removed — "нет
+  мемоизированного потребителя". Empty input: the hook does nothing; blocking the button is
+  `SearchBar`'s job.
+- **Concepts explained:** A resolved promise cannot be aborted — only pending work; `instanceof` across
+  jsdom/Node realms.
+- **TODO:** `console.error` vs "the console stays clean" (Feature 3); hook tests.
+
+## 2026-12-17 — `useSearch` tests (first version)
+
+- **Did:** `console.error` removed from the hook; `ERROR_MESSAGE` exported. Student wrote
+  `src/tests/use-search.test.ts` (9 tests: idle, found, notFound, geocode 500, forecast 500, blank
+  query, Berlin→Paris race with `Promise.withResolvers`, abort on unmount via `signal.aborted`, retry).
+  56 tests pass; lint and format clean; **tsc fails**: `Promise.withResolvers` is not in `lib: ES2022`.
+- **Options considered:** Meaning of "the console stays clean"; what is observable after unmount in
+  React 18+ (no warning any more); literal vs imported expected message.
+- **Decision & justification:** `console.error` removed — "«Чисто» = ничего красного … Технический
+  текст на экран не идёт, лог не нужен". Unmount checked via `signal.aborted` — "наблюдаемый след того,
+  что abort() отработал". `ERROR_MESSAGE` imported — "один источник, тест не разойдётся с кодом".
+- **Concepts explained:** —
+- **TODO:** Fix the tsc error (lib vs a hand-written deferred). Mutation check by the coach: with all
+  three `if (ignore) return;` removed, all 9 hook tests still pass — the race test resolves Berlin after
+  Paris is already `found`, so the reducer guard, not `ignore`, rejects it. Student to rework the test.
+
+## 2026-12-17 — `useSearch` tests: tsc fixed, race test reworked
+
+- **Did:** `Promise.withResolvers` replaced by a hand-written `deferred()` helper (`lib` stays ES2022);
+  the race test now holds both geocoding answers, resolves Berlin while Paris is still `loading`, then
+  resolves Paris. 56 tests pass; lint, format, tsc clean.
+- **Options considered:** Raise `lib` to ES2024 vs a hand-written deferred.
+- **Decision & justification:** Hand-written deferred (no reason stated in chat; choice visible in
+  code) — justification not asked explicitly; Unresolved (not student's call).
+- **Concepts explained:** Mutation testing per line. Coach's mutation run: removing all three
+  `if (ignore) return;` now fails the race test ✓; removing any single one still passes — line 32
+  covers line 38, and line 41 (`catch`) is never reached because the mocked `fetch` ignores the signal.
+- **TODO:** Decide whether each `ignore` check needs its own test (especially the `catch` one, which in
+  a real browser runs on every superseded search).
+
+## 2026-12-17 — `useSearch`: per-line `ignore` tests
+
+- **Did:** Student added two tests: a stale result at the weather step, and a mock that rejects with
+  `AbortError` on the signal's `abort` event (superseded request must not show an error). 58 tests
+  pass; lint, format, tsc clean.
+- **Options considered:** One combined test vs a test per `ignore` check. Reading: MDN AbortSignal
+  `abort` event.
+- **Decision & justification:** A test per check (chosen in code; reason not stated in chat).
+- **Concepts explained:** Coach's per-line mutation run: line 41 (`catch`) is now caught ✓; removing
+  line 38 alone still passes — in the "weather step" test Paris starts before Berlin's geocoding
+  continuation runs, so Berlin stops at line 32; removing line 32 alone still passes — line 38 covers
+  it, except in the stale "not found" path (`empty` dispatch).
+- **TODO:** Student to run the mutation themselves and fix the weather-step test; decide on the stale
+  `empty` case; commit.
