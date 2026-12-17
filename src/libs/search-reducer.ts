@@ -4,7 +4,7 @@ import type { FoundCity } from '../types/found-city.model';
 export type SearchState =
   | { status: 'idle' }
   | { status: 'loading'; query: string; units: Units }
-  | { status: 'found'; value: FoundCity }
+  | { status: 'found'; value: FoundCity; units: Units }
   | { status: 'notFound' }
   | { status: 'error'; message: string; query: string; units: Units };
 
@@ -26,7 +26,7 @@ export default function searchReducer(state: SearchState, action: SearchAction):
       return { status: 'loading', query: action.value.query, units: action.value.units };
     case 'found':
       if (state.status !== 'loading') return state;
-      return { status: 'found', value: action.value };
+      return { status: 'found', value: action.value, units: state.units };
     case 'empty':
       if (state.status !== 'loading') return state;
       return { status: 'notFound' };

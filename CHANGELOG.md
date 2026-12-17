@@ -658,3 +658,84 @@
   it, except in the stale "not found" path (`empty` dispatch).
 - **TODO:** Student to run the mutation themselves and fix the weather-step test; decide on the stale
   `empty` case; commit.
+
+## 2026-12-17 — `useSearch`: every `ignore` check has its own test
+
+- **Did:** The weather-step test now flushes between the Berlin and Paris searches so Berlin reaches
+  `fetchWeather` first; the first race test now covers a late _empty_ geocoding answer. 58 tests pass;
+  lint, format, tsc clean. Coach's mutation run: removing line 32, 38 or 41 alone each fails exactly
+  its own test.
+- **Options considered:** —
+- **Decision & justification:** The stale `empty` path gets its own test (chosen in code).
+- **Concepts explained:** `await` continuations run later as microtasks, so two synchronous `act`
+  calls leave no time for the first chain to progress.
+- **TODO:** Commit; plan the first components.
+
+## 2026-12-17 — Component plan for search
+
+- **Did:** Hook + tests committed (`17bdb54`). Planning only: tree `App` → `SearchBar`, `UnitsToggle`,
+  `SearchResult` → `ResultCard`.
+- **Options considered:** Where `useSearch` is called; units toggle inside `SearchBar` vs separate;
+  who maps the five statuses to UI; where Save lives. Reading: react.dev → Thinking in React (steps
+  3–5).
+- **Decision & justification:** `useSearch` and `units` in `App` — "state нужен SearchResult, search —
+  SearchBar, а их ближайший общий родитель — App". `SearchBar` holds only `query` and calls
+  `onSearch(query)`; `App` adds the units — "единицы замораживаются ровно в момент нажатия".
+  `UnitsToggle` is separate — "от него зависят и карточка, и (позже) список сохранённых".
+  `SearchResult` switches on status — "App остаётся тонким, а ResultCard получает только FoundCity".
+  Save button in `ResultCard`, handler in `App`. On `flush()`: "setTimeout(…, 0) — это макрозадача … после
+  того, как очередь микрозадач опустеет целиком".
+- **Concepts explained:** —
+- **TODO:** Open from review: "selector sits next to the Search button" vs a separate component;
+  `SavedLocation.units` "chosen at search time" vs saving with the current toggle value; Search
+  disabled while loading vs superseding a search; showing `weather.code`.
+
+## 2026-12-17 — Units inside the search form; units at search time; `SearchBar`
+
+- **Did:** Student wrote `src/components/SearchBar.tsx`: controlled `query` (`useState`), a `<select>`
+  for units inside the form (`units` + `onUnitsChange` props, `isUnits` type guard instead of `as`),
+  submit disabled while loading or with a blank query, `<search>` + labelled controls. Lint, format, tsc
+  clean; not wired into `App` yet; no tests yet.
+- **Options considered:** Units selector inside the form vs a separate component; saved units = units
+  at search time (spec comment) vs current toggle; Search disabled while loading vs superseding;
+  showing `weather.code`.
+- **Decision & justification:** Selector inside the form — "единицы — параметр этого поиска, а
+  проверяющий увидит их там, где ждёт"; `UnitsToggle` dropped. Back to the spec — "город сохраняется с
+  единицами момента поиска"; `found` will carry `units` copied from `loading` (reducer + tests to
+  change). Button disabled while loading — "проще для пользователя, а ignore всё равно нужен для
+  размонтирования и повторов". Weather code: Deferred by student — "задание этого не требует, вернусь,
+  если останется время".
+- **Concepts explained:** —
+- **TODO:** What the card shows after a units switch now that saved units are the search-time ones;
+  `SearchBar` tests.
+
+## 2026-12-17 — Card units after a switch; `SearchBar` test plan
+
+- **Did:** Planning only — `SearchBar` test scenarios listed (disabled states, click/Enter submit,
+  units display and change).
+- **Options considered:** Card shows current toggle units vs search-time units; keep the handler guard
+  vs rely on the disabled button; hard-coded ids vs `useId`. Reading: react.dev `useId`; RTL `getByRole`,
+  `userEvent`; Vitest `vi.fn()`.
+- **Decision & justification:** Card shows search-time units — "то, что человек видит, совпадает с тем,
+  что сохранится"; `ResultCard` gets `units` from `found`; the toggle only affects the next search
+  (supersedes the earlier "switch re-formats the shown result"). Guard kept — "правило «можно ли
+  отправить» живёт в обработчике, а disabled на кнопке — просто отображение этого правила … защищает от
+  requestSubmit()". Ids stay hard-coded until `SearchBar` is rendered more than once.
+- **Concepts explained:** —
+- **TODO:** Write the `SearchBar` tests; reducer change (`units` in `found`) + tests.
+
+## 2026-12-17 — `SearchBar` tests
+
+- **Did:** Student wrote `src/tests/search-bar.test.tsx` (9 tests, `userEvent.setup()`, queries by role
+  - label name: `searchbox`, `combobox`, `button`; callbacks are `vi.fn()`), incl. a `fireEvent.submit`
+    test that bypasses the disabled button. 67 tests pass; lint, format, tsc clean. Coach's mutation:
+    removing `if (!canSubmit) return;` fails exactly the bypass test ✓.
+- **Options considered:** What a controlled `<select>` shows when the parent callback is a no-op; who
+  blocks Enter (disabled button vs handler guard).
+- **Decision & justification:** Assert only the `onUnitsChange('imperial')` call — "Значение units
+  принадлежит родителю … vi.fn() его не меняет". Bypass test added — "Enter в сценариях 2 и 6 блокирует
+  отключённая кнопка, обработчик тут не участвует".
+- **Concepts explained:** `<input type="search">` has the `searchbox` role.
+- **TODO:** Optional: jest-dom matchers (`toBeDisabled`, `toHaveValue`) are already set up; the
+  starter smoke test in `App.test.tsx` will break when `App` is replaced; reducer change (`units` in
+  `found`); `SearchResult` / `ResultCard`; wire into `App`.

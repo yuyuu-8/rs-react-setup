@@ -20,10 +20,12 @@ describe('searchReducer — transitions', () => {
     expect(searchReducer({ status: 'notFound' }, action)).toEqual(loading);
   });
 
-  it('found: loading → found with value', () => {
-    expect(searchReducer(loading, { type: 'found', value: foundCity })).toEqual({
+  it('found: loading → found with value, copying units from loading', () => {
+    const imperial: SearchState = { status: 'loading', query: 'Berlin', units: 'imperial' };
+    expect(searchReducer(imperial, { type: 'found', value: foundCity })).toEqual({
       status: 'found',
       value: foundCity,
+      units: 'imperial',
     });
   });
 
@@ -45,7 +47,7 @@ describe('searchReducer — transitions', () => {
 describe('searchReducer — late actions ignored outside loading', () => {
   const nonLoading: SearchState[] = [
     { status: 'idle' },
-    { status: 'found', value: foundCity },
+    { status: 'found', value: foundCity, units: 'metric' },
     { status: 'notFound' },
     { status: 'error', message: 'x', query: 'Berlin', units: 'metric' },
   ];
