@@ -491,3 +491,88 @@
 - **TODO:** Review points: fake timers used in only one of the two `fetchWeather` success tests;
   `forecastUrl` hard-codes coordinates separately from `location`; exact-URL assertions depend on
   query-param order.
+
+## 2026-12-17 — API tests review closed; search reducer draft
+
+- **Did:** `forecastUrl` now derives coordinates from `location`; committed as `f222624`. Search
+  reducer drafted as tables (no code): statuses `idle / loading / found / notFound / error`; actions
+  `SEARCH_START`, `SEARCH_FOUND (GeoResult)`, `SEARCH_EMPTY`, `SEARCH_ERROR (string)`, `SEARCH_RESET`.
+- **Options considered:** Fake timers in both success tests vs one; exact URL vs `stringContaining`.
+- **Decision & justification:** `expect.any(Number)` kept in the imperial test — "точное время
+  зафиксировано в metric … логика fetchedAt одна на обе ветки". Exact URL kept — "точный query-string —
+  это контракт, который я сверила с живым API". Hidden coupling fixed — "причина будет неочевидна".
+- **Concepts explained:** —
+- **TODO:** Review of the draft: the search must also show weather (found holds only `GeoResult`);
+  optional fields allow impossible states (discriminated union?); what the effect watches if
+  `SEARCH_START` carries no query; late actions when not `loading`; whether `SEARCH_RESET` is needed;
+  action naming consistency with the saved-locations reducer.
+
+## 2026-12-17 — Search reducer: state and actions revised
+
+- **Did:** Planning only — tables revised after review.
+- **Options considered:** What `found` holds (location only vs location + weather); optional fields vs
+  a discriminated union for the state; what triggers the search effect (same query twice, retry); late
+  actions; keeping `SEARCH_RESET`; action naming. Reading: `docs/hooks.md` → `useEffect` dependencies.
+- **Decision & justification:** `found` holds `Omit<SavedLocation, 'status' | 'error'>` — "found.value
+  скармливается в add.value без перекладки". State is a discriminated union: `idle`, `loading { query }`,
+  `found { value }`, `notFound`, `error { message, query }` — "`{ status: 'found' }` без данных станет
+  непредставим". Actions `start (query)`, `found`, `empty`, `error (message)`; `found/empty/error`
+  outside `loading` return the same state — "то же правило, что для неизвестного id … защита от гонки
+  ответов". `SEARCH_RESET` removed — "в задании и UI нет сценария сброса". Naming aligned with the saved
+  reducer (`type` + `value`). Repeat search: a submit counter (nonce) proposed.
+- **Concepts explained:** —
+- **TODO:** Open from review: who creates `id` (and when); `units` in `found` vs units state in `App`
+  (two sources of truth?); units in effect dependencies vs "units change does not start a request";
+  whether the nonce is needed given that each `start` returns a new state object.
+
+## 2026-12-17 — Search reducer: final shape (id, units, effect trigger)
+
+- **Did:** Planning only — final tables for the search reducer.
+- **Options considered:** Where `id` is created (hook on result vs Save handler); `units` stored in
+  `found` vs read from `App`; effect dependencies (App state vs the search state snapshot) and repeated
+  identical searches (nonce vs a new state object per `start`). Reading: react.dev → `useEffect` →
+  object dependencies.
+- **Decision & justification:** `id` is created in the Save handler — "раздавать id каждому найденному
+  городу, который, может, никогда не сохранят, — мусор". `found` holds no `units` — "второй источник
+  правды, который придётся синхронизировать"; `found.value` is
+  `Omit<SavedLocation, 'status' | 'error' | 'id' | 'units'>`. Units are frozen in the `start` payload
+  `{ query, units }`; `loading` and `error` carry `query` + `units`; `error`'s payload stays a string,
+  the reducer copies `query`/`units` from `loading`. No nonce — "case 'start' возвращает новый объект
+  loading на каждый диспатч … эффект перезапустится без отдельного счётчика". Retry re-dispatches
+  `start` with the frozen `query` + `units`.
+- **Concepts explained:** —
+- **TODO:** `weather` is optional in `SavedLocation`, so `found.value.weather` may be `undefined`;
+  name the result type; write the reducer + tests.
+
+## 2026-12-17 — Search reducer implemented
+
+- **Did:** Student wrote `src/types/found-city.model.ts`
+  (`FoundCity = GeoResult & { weather: NonNullable<SavedLocation['weather']> }`),
+  `src/libs/search-reducer.ts` (state/action unions, guards on `found/empty/error`, `assertNever` in
+  `default`) and `src/tests/search-reducer.test.ts` (9 tests: transitions, `error` copies
+  `query`/`units`, late actions return the same object, two identical `start`s give different objects,
+  unknown action throws). 39 tests pass; lint, format, tsc clean; search reducer fully covered.
+- **Options considered:** Making `weather` required (`NonNullable`, as in `fetchWeather`); naming the
+  type; covering `default`.
+- **Decision & justification:** Weather made required via `NonNullable` on a named `FoundCity` type;
+  `default` uses `assertNever` so a missing case fails at compile time.
+- **Concepts explained:** —
+- **TODO:** Review points: late-action guard tested only from `idle`; test inputs built via the reducer
+  itself (`loadingState()`); `as unknown as SearchAction` in the unknown-action test; `reducer.ts`
+  name vs `search-reducer.ts`.
+
+## 2026-12-17 — Search reducer review closed
+
+- **Did:** Late-action tests now cover every non-loading state × every late action (12 cases); test
+  inputs are literals instead of states built by the reducer; the `as unknown as` test removed;
+  `reducer.ts` → `saved-reducer.ts` (tests renamed too). 47 tests pass; lint, format, tsc clean.
+  `search-reducer.ts` coverage 85.7% — only the unreachable `assertNever` lines are uncovered.
+- **Options considered:** Keep the unknown-action test (double cast, 100% coverage) vs rely on the
+  compiler; keep vs rename `reducer.ts`.
+- **Decision & justification:** Test removed — "полноту case уже гарантирует компилятор через
+  assertNever, рантайм-ветка типизированным кодом недостижима, а двойное приведение нарушает правило
+  «без обходов типов»". Renamed "для симметрии". On a forgotten `case`: "узнаю на этапе компиляции …
+  assertNever(action) не скомпилируется".
+- **Concepts explained:** Narrowing a discriminated union after a guard; mutation thinking for guard
+  tests.
+- **TODO:** Commit; plan the search hook.

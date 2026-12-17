@@ -1,4 +1,4 @@
-import reducer, { type ReducerAction } from '../libs/reducer';
+import reducer, { type ReducerAction } from '../libs/saved-reducer';
 import type { SavedLocation } from '../types/saved-location.model';
 
 const london: SavedLocation = {
