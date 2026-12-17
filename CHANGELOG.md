@@ -814,3 +814,109 @@
 - **Concepts explained:** Browser network logs vs application logs.
 - **TODO:** Commit; Feature 4 plan; a test for "search in metric, switch to imperial, save → °C in the
   list" once the list is rendered.
+
+## 2026-12-17 — Feature 4 plan: saved list, per-item refresh effect
+
+- **Did:** Planning only.
+- **Options considered:** (a) one effect for the whole list vs (b) an effect in each list item.
+  Criteria: cleanup when an item is removed mid-request, duplicate/aborted requests when another item
+  changes, testability, how items reach `dispatch`. Also: component tree, per-status item UI, `key`,
+  duplicate saves. Reading: `docs/hooks.md` → `useEffect`; react.dev → Lifecycle of Reactive Effects.
+- **Decision & justification:** (b) — "при удалении элемента запрос отменяется сам через очистку при
+  размонтировании, а «обновить» у Minsk не трогает запрос Berlin"; (a) rejected — "любое изменение …
+  перезапустит его, очистка оборвёт уже идущий запрос Berlin". Tree `App` → `SavedLocations` →
+  `SavedLocationItem`; items get `onRemove/onRefresh/onLoaded/onFailed`, not `dispatch`; the effect is
+  extracted into `useRefreshWeather(location, onLoaded, onFailed)` for `renderHook` tests.
+  `useCallback` in `App` now — "onLoaded и onFailed попадают в зависимости эффекта … любое изменение
+  списка перезапустит эффекты у всех элементов". Temperature in `location.units`. `key = location.id` —
+  "с индексом … React отдаст компонент со всеми его эффектами и уже идущим запросом другому городу".
+  Duplicates: one item, matched by coordinates — "одноимённых городов много"; checked in the reducer
+  ("единственный источник правды"); Save shows a disabled "Saved".
+- **Concepts explained:** —
+- **TODO:** Open from review: effect dependencies of `useRefreshWeather`; reference stability of
+  untouched items in `saved-reducer`; how `ResultCard` knows the city is saved; same coordinates with
+  different units — duplicate or not.
+
+## 2026-12-17 — Feature 4: dependencies, `isSaved`, duplicate rule
+
+- **Did:** Planning only.
+- **Options considered:** Whole `location` vs selected fields as effect dependencies; how `ResultCard`
+  learns the city is saved; same coordinates + different units — duplicate or not.
+- **Decision & justification:** Dependencies are `id, status, latitude, longitude, units` — "такие
+  зависимости переживут редьюсер, который однажды начнёт пересоздавать объекты"; reference stability of
+  untouched items to be confirmed with a `toBe` test. `isSaved` computed in `App` and passed down two
+  levels — "для такой глубины передача пропсами нормальна". Duplicate = same coordinates **and**
+  units — "человек, который сознательно искал в °F, должен получить такую запись".
+- **Concepts explained:** —
+- **TODO:** The duplicate rule now lives in two places (reducer and `App`'s `isSaved`) — decide how to
+  keep them in sync; passing `location` to `fetchWeather` vs listing fields in the dependency array.
+  Note: the student said they had seen `saved-reducer.ts` "only on a screenshot"; it is the student's
+  own file from 2026-12-15 — asked to read it directly.
+
+## 2026-12-17 — Saved reducer: duplicate rule + reference-stability tests
+
+- **Did:** `add` returns the same state when `isSameLocation` (same latitude, longitude and units)
+  matches an existing item; `isSameLocation` exported from `saved-reducer.ts`. Tests: duplicate →
+  same array (`toBe`); same city in other units → added; `refresh/success/error` keep untouched items
+  as the same objects (`toBe`). 79 tests pass; lint, format, tsc clean.
+- **Options considered:** Where the shared rule lives (reducer file vs its own file in `libs/`);
+  passing `location` vs primitives into the effect.
+- **Decision & justification:** One rule, `isSameLocation`, used by the reducer and by `App`'s
+  `isSaved` — "если поменять правило, поменяются обе стороны сразу". Effect gets primitives and rebuilds
+  `{ name, latitude, longitude }` inside — "эффект видит только примитивы, и exhaustive-deps попросит
+  ровно их".
+- **Concepts explained:** —
+- **TODO:** Final place for `isSameLocation`; `useRefreshWeather` + tests.
+
+## 2026-12-17 — `useRefreshWeather` + shared `isSameLocation` and `ERROR_MESSAGE`
+
+- **Did:** `isSameLocation` moved to `src/libs/same-location.ts`; `ERROR_MESSAGE` moved to
+  `src/libs/messages.ts` (used by both hooks). Student wrote `src/hooks/use-refresh-weather.ts`
+  (primitives taken from `location` before the effect, `GeoResult` rebuilt inside, `ignore` + `abort`
+  in cleanup, `onLoaded/onFailed` instead of `dispatch`) and 7 tests (success, units in the URL,
+  human error, not loading → no request, abort on unmount, late response after unmount, `AbortError`
+  after unmount). 86 tests pass; lint, format, tsc clean. Coach's mutation run: each
+  `if (ignore) return;` fails exactly its own test ✓.
+- **Options considered:** `isSameLocation` in the reducer file vs its own file; one error text vs a
+  separate one for refresh.
+- **Decision & justification:** Own file — "это правило о городах, а не о редьюсере … собьёт с толку
+  того, кто станет читать код". Shared text — "погода не грузится по той же причине, что и при поиске,
+  и человеку нужно то же сообщение". On `map`: "для элемента с другим id выражение `: el` в map
+  возвращает тот же самый объект, без копирования, поэтому ссылка совпадает и toBe проходит".
+- **Concepts explained:** —
+- **TODO:** Test helpers (`jsonResponse`, `deferred`, `flush`, `spyFetch`) are now copied in several
+  test files; the hook relies on stable callbacks from `App` — to be covered by an integration test.
+
+## 2026-12-17 — `SavedLocations` and `SavedLocationItem`
+
+- **Did:** Student wrote `SavedLocations` (hint "No saved cities yet." when empty, `<ul>` with
+  `key={location.id}`) and `SavedLocationItem` (calls `useRefreshWeather`; `loading` → `<output>`,
+  `success` → temperature in the item's units, `error` → `role="alert"`; Refresh disabled while
+  loading; buttons labelled `Refresh <name>` / `Remove <name>`), plus 6 tests in
+  `src/tests/saved-ocations.test.tsx` (using `within`). 92 tests pass; lint, format, tsc clean.
+- **Options considered:** Shared test helpers vs copies; empty list hint in `SavedLocations` vs
+  `App`; telling identical buttons apart (`aria-label`, `within`). Reading: MDN `aria-label`; RTL
+  `within`.
+- **Decision & justification:** Helpers → `src/tests/helpers.ts` in a separate commit — "дублирование
+  дороже: разойдётся тот же flush". Hint in `SavedLocations` — "пустота списка — его забота, App
+  остаётся тонким". `aria-label="Remove Berlin"` — "доступное имя содержит видимый текст (так требует
+  правило label-in-name из WCAG)". Callback stability → integration test in step 4.
+- **Concepts explained:** —
+- **TODO:** Typo in the test file name; the previous step is not committed yet; two saved "Berlin"s
+  (metric + imperial) give two identical "Remove Berlin" labels; what an `error` item shows of the last
+  known weather; `idle` items have no UI (relevant after reload, Feature 5).
+
+## 2026-12-17 — Saved item: unique labels, last known weather on error
+
+- **Did:** Test file renamed to `saved-locations.test.tsx`. Button labels now include units
+  (`Remove Berlin (°C)`); the temperature is shown in every status except `loading`, so an `error` item
+  keeps the last known value. New test: the same city in two units → the right item is removed. 93
+  tests pass; lint, format, tsc clean.
+- **Options considered:** What makes the accessible name unique; error item shows only the error vs
+  last known temperature + error.
+- **Decision & justification:** Units in the label — "по моему же правилу дублей записи различаются
+  только единицами, значит ими и стоит различать кнопки". Keep the last temperature — "человеку полезнее
+  увидеть «10.0 °C» и узнать, что обновить не вышло, чем потерять данные".
+- **Concepts explained:** —
+- **TODO:** The units → symbol mapping now exists in `tempFormatter` and in `SavedLocationItem`;
+  commit (still uncommitted since `f51edc0`); step 4 — wire the list into `App`.

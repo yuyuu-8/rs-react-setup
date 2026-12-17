@@ -93,3 +93,28 @@ describe('unknown id', () => {
     expect(reducer(state, action)).toBe(state);
   });
 });
+
+describe('duplicates', () => {
+  it('ignores a city with the same coordinates and units', () => {
+    const result = reducer(state, { type: 'add', value: { ...london, id: '3' } });
+    expect(result).toBe(state);
+  });
+
+  it('adds the same city in other units as a separate item', () => {
+    const result = reducer(state, {
+      type: 'add',
+      value: { ...london, id: '3', units: 'imperial' },
+    });
+    expect(result).toHaveLength(3);
+  });
+});
+
+describe('reference stability', () => {
+  it.each<ReducerAction>([
+    { type: 'refresh', value: '1' },
+    { type: 'success', value: { id: '1', weather: { tempC: 1, code: 0, fetchedAt: 1 } } },
+    { type: 'error', value: { id: '1', error: 'x' } },
+  ])('$type keeps untouched items as the same objects', (action) => {
+    expect(reducer(state, action)[1]).toBe(state[1]);
+  });
+});

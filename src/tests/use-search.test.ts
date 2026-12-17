@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useSearch, ERROR_MESSAGE } from '../hooks/use-search';
+import { useSearch } from '../hooks/use-search';
+import { ERROR_MESSAGE } from '../libs/messages';
 
 const jsonResponse = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), {

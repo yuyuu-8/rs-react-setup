@@ -2,8 +2,7 @@ import { useEffect, useReducer } from 'react';
 import searchReducer, { initialSearchState } from '../libs/search-reducer';
 import { geocode, fetchWeather } from '../libs/weather-api';
 import type { Units } from '../types/units.model';
-
-export const ERROR_MESSAGE = 'Could not load weather for this city. Please try again.';
+import { ERROR_MESSAGE } from '../libs/messages';
 
 export function useSearch() {
   const [state, dispatch] = useReducer(searchReducer, initialSearchState);

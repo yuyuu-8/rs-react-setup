@@ -1,4 +1,5 @@
 import type { SavedLocation } from '../types/saved-location.model';
+import { isSameLocation } from './same-location';
 
 export type ReducerAction =
   | { type: 'add'; value: Omit<SavedLocation, 'status' | 'error'> }
@@ -10,6 +11,9 @@ export type ReducerAction =
 export default function reducer(state: SavedLocation[], action: ReducerAction): SavedLocation[] {
   switch (action.type) {
     case 'add': {
+      if (state.some((el) => isSameLocation(el, action.value))) {
+        return state;
+      }
       return [...state, { ...action.value, status: 'success', error: undefined }];
     }
     case 'delete': {

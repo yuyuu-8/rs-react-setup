@@ -17,5 +17,9 @@ export function tempFormatter(tempC: number, units: Units): string {
 
   const result = temp.toFixed(1);
 
-  return `${+result === 0 ? '0.0' : result} °${units === 'metric' ? 'C' : 'F'}`;
+  return `${+result === 0 ? '0.0' : result} ${unitSymbol(units)}`;
+}
+
+export function unitSymbol(units: Units): string {
+  return units === 'metric' ? '°C' : '°F';
 }
