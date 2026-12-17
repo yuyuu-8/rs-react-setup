@@ -739,3 +739,78 @@
 - **TODO:** Optional: jest-dom matchers (`toBeDisabled`, `toHaveValue`) are already set up; the
   starter smoke test in `App.test.tsx` will break when `App` is replaced; reducer change (`units` in
   `found`); `SearchResult` / `ResultCard`; wire into `App`.
+
+## 2026-12-17 — Search reducer: `units` in `found`
+
+- **Did:** `found` state now carries `units`, copied from `loading` (as `error` does); the transition
+  test starts from an `imperial` loading state so a hard-coded value would fail; guard fixtures
+  updated. Committed with `SearchBar` in `38286fb`. 67 tests pass; lint, format, tsc clean.
+- **Options considered:** —
+- **Decision & justification:** Implements the earlier decision "город сохраняется с единицами
+  момента поиска".
+- **Concepts explained:** A test value different from the default (`imperial`) makes the copy
+  observable.
+- **TODO:** `SearchResult` / `ResultCard`: roles for the loading indicator and the error message.
+
+## 2026-12-17 — `SearchResult` and `ResultCard`
+
+- **Did:** Student wrote `SearchResult` (switch on status: `idle` → nothing, `loading` / `notFound` →
+  `<output>`, `error` → `role="alert"` + Retry, `found` → `ResultCard`) and `ResultCard` (heading,
+  `tempFormatter(tempC, units)`, Save → `onSave(city, units)`), plus 7 tests in
+  `src/tests/search-result.test.tsx`. 74 tests pass; lint, format, tsc clean.
+- **Options considered:** How tests and screen readers find the loading indicator (role vs text vs
+  class); `alert` vs `status` for the error and for "not found"; what `onSave` passes up. Reading: MDN
+  ARIA `status` and `alert` roles.
+- **Decision & justification:** Loading as a status — "Скринридер вежливо озвучит этот текст". Error →
+  `alert` — "ошибка срочная, и alert прерывает скринридер, чтобы человек сразу узнал, что пора нажать
+  «Повторить»"; not found → `status` — "нормальный исход поиска (поэтому я и выбрала когда-то null)".
+  `onSave(city, units)` — "чтобы App собрал SavedLocation с единицами поиска, не заглядывая в state".
+- **Concepts explained:** Live regions inserted together with their text may not be announced by every
+  screen reader.
+- **TODO:** Wire everything into `App`; replace the starter smoke test.
+
+## 2026-12-17 — Search wired into `App`; first integration test
+
+- **Did:** `App` holds `units` (`useState`), calls `useSearch()`, renders `header` + `main` with two
+  labelled sections (Search, Results), `SearchBar` disabled while loading, `onSearch` →
+  `search(query, units)`, `SearchResult` with `retry`; `handleSave` is an empty stub. The starter smoke
+  test is replaced by an integration test (type → Search → `Loading…` → card `7.4 °C`, loading gone).
+  74 tests pass; tsc, format, build, harness OK; lint has 2 warnings (TODO comment, empty
+  `handleSave`).
+- **Options considered:** What the Save stub does; semantic layout for "a search area and a results
+  area".
+- **Decision & justification:** Layout — two `section`s labelled by their headings inside `main`
+  (chosen in code). Save stub: an empty handler with a TODO comment (chosen in code; reason not
+  asked).
+- **Concepts explained:** —
+- **TODO:** Clear the 2 lint warnings; remove the stale starter comments in `App.tsx` and
+  `App.test.tsx`; manual browser check (Berlin, unknown city, offline + Retry, Enter on empty field).
+
+## 2026-12-17 — Save wiring decision; manual browser check
+
+- **Did:** Stale starter comments removed from `App.tsx` and `App.test.tsx`. Manual check with
+  `pnpm dev` on the real API (student's report): Berlin → `Loading…` then card "9.0 °C"; unknown city
+  → "City not found."; offline → human-readable error + Retry, which worked after reconnecting; empty
+  field → Search disabled, Enter does nothing.
+- **Options considered:** Remove the stub (prop optional) vs a rephrased stub outside the component vs
+  wiring the saved-locations reducer now.
+- **Decision & justification:** Wire `useReducer(savedReducer, [])` in `App`; `handleSave` dispatches
+  `add` with `{ ...city, id: crypto.randomUUID(), units }` — "код делает ровно то, что заявлено, и в
+  Feature 4 переделывать ничего не придётся".
+- **Concepts explained:** —
+- **TODO:** The described change is not in `App.tsx` on disk yet (still the empty `handleSave` with a
+  TODO; 2 lint warnings) — check the file was saved.
+
+## 2026-12-17 — Save dispatches `add`; lint clean
+
+- **Did:** `App` now has `useReducer(savedReducer, [])`; `handleSave(city, searchUnits)` dispatches
+  `add` with `{ ...city, id: crypto.randomUUID(), units: searchUnits }` (list not rendered yet). 74
+  tests pass; lint (0 warnings), format, tsc clean.
+- **Options considered:** —
+- **Decision & justification:** Units come from the argument — "параметр намеренно назван
+  searchUnits, чтобы его нельзя было спутать с units из state App". `status: 'success'` on `add` still
+  holds — "сохраняется только found, а там погода уже загружена". Console: "net::ERR_INTERNET_DISCONNECTED
+  пишет сам браузер … а приложение само в консоль ничего не пишет".
+- **Concepts explained:** Browser network logs vs application logs.
+- **TODO:** Commit; Feature 4 plan; a test for "search in metric, switch to imperial, save → °C in the
+  list" once the list is rendered.
