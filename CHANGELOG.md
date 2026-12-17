@@ -340,3 +340,154 @@
   number of decimals; default parameters can hide missing arguments at call sites.
 - **TODO:** Save the signature change and pass `'metric'` in the tests; commit; plan the search
   (components, search state, where the API request lives).
+
+## 2026-12-16 — Search plan: component state and the API layer
+
+- **Did:** Planning only. Formatter default removed and committed (`be550f8`).
+- **Options considered:** Where the query text and units live (each control vs a common parent with the
+  Search button). The request code: inline in `useEffect`, a plain async function in `src/libs/`, or a
+  custom hook — split into "how to request" (two `fetch` calls + mapping the response) and "when to
+  request" (Search click / `status: 'loading'`, stale responses, `dispatch`). Criteria: which values are
+  needed together at submit time; whether the layer needs React; mocking the network in tests (Feature 8).
+- **Decision & justification:** `SearchBar` holds the query text, the units and the Search button. The
+  "how to request" layer is plain async functions in `src/libs/` — React is only needed once the state is
+  updated ("до этого момента React не нужен"), and "проще замокать async-функцию".
+- **Concepts explained:** Separating data fetching (no React) from deciding when to fetch (effects,
+  hooks).
+- **TODO:** Search state tool (`useReducer` chosen, justification pending); whether changing units
+  starts a new search; one hook or two for "when to request" (search vs saved-item refresh).
+
+## 2026-12-16 — Search state tool: `useReducer`
+
+- **Did:** Planning only.
+- **Options considered:** `useState` with one object vs `useReducer` for the search (one search, not a
+  list; statuses: not searched yet / searching (query) / found (result) / error (message)). Criteria:
+  number of transitions compared with the saved list, expressing "status + its own data", testing the
+  transition logic. Changing units: starts a new search vs only applies to the next Search click.
+- **Decision & justification:** `useReducer` — "reducer — чистая функция и может быть протестирован
+  простым вызовом и мок-данными". Changing units does not start a request; only the Search click does.
+- **Concepts explained:** `dispatch` is not an argument by itself — `useState`'s setter can also be
+  passed down to `SearchBar`.
+- **TODO:** Whether a units switch re-renders the already shown result in the new units (and which units
+  are stored on Save); justification for two hooks (search vs saved-item refresh).
+
+## 2026-12-16 — Units switch behaviour; two fetch hooks
+
+- **Did:** Planning only.
+- **Options considered:** After a search, the units switch either only affects the next search or also
+  re-formats the shown result. Criterion: which `units` a location is saved with (Feature 2: "units apply
+  to this search and are stored with the resulting saved location"). One hook vs two for "when to
+  request": search starts from a Search click with text + units and needs geocoding; a saved item starts
+  from `status: 'loading'` and already has coordinates.
+- **Decision & justification:** The switch re-formats the shown result and sets the units the city is
+  saved with — "переключатель будет влиять на то, с какими единицами сохранится город в список, значит
+  будем менять форматирование при переключении"; no new request (`tempC` is stored in °C anyway). Two
+  hooks — "для сохранённого уже есть вся информация о городе, нужно только обновить погоду".
+- **Concepts explained:** —
+- **TODO:** Units are now needed outside `SearchBar` (result block, Save) — decide where the units state
+  lives; define the API functions' inputs/outputs.
+
+## 2026-12-16 — Units state placement; API functions contract
+
+- **Did:** Planning only.
+- **Options considered:** Where the units state lives now that the result block and Save also need it
+  (inside `SearchBar` vs the nearest common parent). API functions: geocoding output, weather output
+  shape (raw API vs `SavedLocation['weather']`), "not found" as `null` vs a thrown error, handling
+  `response.ok`, cancellation. Reading: MDN Fetch (checking response status), MDN `AbortController`.
+- **Decision & justification:** Units move to `App`, the common parent. Geocoding returns the first
+  result's coordinates and the city name; "not found" → `null`, "чтобы показать пустой поиск, а не
+  ошибку поиска"; a non-ok response → throw. The weather function converts °F → °C itself, so its
+  output is already `SavedLocation['weather']`. Both functions take an `AbortSignal` — "эффект создаёт
+  AbortController, передаёт его signal в функцию, а в функции очистки вызывает abort()".
+- **Concepts explained:** `fetch` resolves on HTTP 404/500 — only a network failure rejects. A
+  contradiction was resolved: a field named `tempC` must never hold °F, even for a moment.
+- **TODO:** Function bodies, then tests with mocked `fetch`.
+
+## 2026-12-16 — API function signatures
+
+- **Did:** Student wrote signatures in `src/libs/weather-api.ts` (bodies empty, not committed):
+  `geocode(query, signal): Promise<GeoResult | null>` and
+  `fetchWeather(location: GeoResult, units, signal): Promise<NonNullable<SavedLocation['weather']>>`,
+  with `GeoResult = Pick<SavedLocation, 'name' | 'latitude' | 'longitude'>`.
+- **Options considered:** The `units` parameter in the API's vocabulary (`celsius`/`fahrenheit`) vs the
+  app's `Units` (who translates one into the other); four positional params vs a coordinates object
+  (risk of swapping two `number`s); naming the repeated result type. Reading: TS Handbook → Utility
+  Types (`NonNullable`).
+- **Decision & justification:** `units` uses the app's type, so the function maps it to the API value
+  itself; coordinates are passed as one object; the result type is named `GeoResult`. Object parameter:
+  "при позиционной передаче их легко переставить, и TS смолчит; у объекта поля именованные … а результат
+  geocode входит в fetchWeather без распаковки". `GeoResult` moves to `src/types/` — "договорённость
+  «файлы по типу» важнее соседства с функцией". `fetchWeather` keeps `GeoResult` as input (not narrowed
+  to coordinates) — "лишний name ничему не мешает". Abort: the pending `fetch` rejects with
+  `AbortError`; the API functions do not catch it — "чтобы хук по name === 'AbortError' отличил «мы
+  отменили» от настоящего сбоя".
+- **Concepts explained:** `Pick`, `NonNullable`, `T | null` in a return type documents "may be not
+  found"; structural typing (a `SavedLocation` is accepted where `GeoResult` is expected).
+- **TODO:** —
+
+## 2026-12-16 — `geocode` body (review)
+
+- **Did:** Student wrote `geocode`: `encodeURIComponent`, `count=1`, `fetch` with `signal`, throw on
+  `!response.ok`, missing/empty `results` → `null`, returns only `name/latitude/longitude`.
+- **Options considered:** Typing the parsed JSON (`response.json()` returns `any`): annotate with an
+  interface for the API response vs check the shape at runtime. Criteria: what TS actually verifies,
+  what happens if the API changes shape, cost.
+- **Decision & justification:** Interface `GeocodingResponse` as the type of `data` — "ловит реальный
+  риск этого файла (мои же опечатки data.result/lattitude) дёшево и без тестов"; aware that it is "обещание
+  о форме, а не проверка сервера", so an API format change would fail only at runtime. Imports stay
+  per-file (no barrel); `GeoResult` moved to `src/types/geo-result.model.ts`.
+- **Concepts explained:** `response.json()` is `Promise<any>`, so `data` silently disables type checks;
+  `json()` can also reject with `AbortError` if aborted mid-body.
+- **TODO:** `fetchWeather` body (not written yet). The plan described for it (return the units with the
+  temperature so `tempFormatter` knows them) conflicts with the logged decision (convert to °C inside,
+  output `{ tempC, code, fetchedAt }`) — student to reconcile against `saved-location.model.ts`.
+
+## 2026-12-17 — `fetchWeather` implemented
+
+- **Did:** Student wrote `fetchWeather` and `ForecastResponse`: URL from `location` coordinates,
+  `current=temperature_2m,weather_code`, `temperature_unit` from a `UNIT_TO_API` map; throw on
+  `!response.ok`; returns `{ tempC, code, fetchedAt: Date.now() }`. tsc, lint and format are clean.
+- **Options considered:** Reconciled the earlier plan (return units with the temperature) with the
+  logged decision (convert inside, `tempC` always °C).
+- **Decision & justification:** Units are used twice — "temperature_unit=${UNIT_TO_API[units]} — 1-е
+  использование units. tempC — 2-е: если imperial, API вернул °F, привожу к °C через
+  fahrenheitToCelsius"; `AbortError` is not caught.
+- **Concepts explained:** —
+- **TODO:** Choose how to mock the network in tests; tests for both functions.
+
+## 2026-12-17 — Network mocking in tests: `vi.spyOn(globalThis, 'fetch')`
+
+- **Did:** Planning only — test scenarios listed for `geocode` and `fetchWeather`.
+- **Options considered:** `vi.stubGlobal('fetch', vi.fn())` vs `vi.spyOn(globalThis, 'fetch')` vs MSW.
+  Criteria: what is replaced (the function vs the network response), asserting the URL and `signal`,
+  cleanup between tests, reuse in hook/component tests, cost of a dependency. Reading:
+  `docs/README.md` → Vitest; Vitest Mocking → Globals, `vi.spyOn`; MSW quick start.
+- **Decision & justification:** `vi.spyOn(globalThis, 'fetch')` — "позволяет утверждать, с каким URL и
+  signal звали fetch (imperial → temperature_unit=fahrenheit), чисто снимается через
+  vi.restoreAllMocks() и не тянет зависимость"; MSW is closer to behaviour testing but is an extra
+  library. Cleanup in `afterEach`.
+- **Concepts explained:** `as const` keeps literal types (`'celsius' | 'fahrenheit'` instead of
+  `string`); a new `Units` member is caught by TS at the indexing line (or at the declaration with a
+  `Record<Units, …>` type). Expected values in tests must be computed independently of the code under
+  test.
+- **TODO:** Write the tests; cover `fetchedAt`, `code`, both "not found" inputs; the mock must reject
+  with `AbortError` itself (it does not react to the signal).
+
+## 2026-12-17 — API function tests
+
+- **Did:** Student wrote `src/tests/weather-api.test.ts` (9 tests): `fetch` mocked with
+  `vi.spyOn(globalThis, 'fetch')` returning real `Response` objects; URL + `signal` asserted;
+  `it.each` for "no `results`" / "empty `results`"; non-ok → throws; `AbortError` propagates
+  (`rejects.toBe(err)`). 30 tests pass; lint, format, tsc clean; `weather-api.ts` fully covered.
+- **Options considered:** Expected °C computed independently vs via `fahrenheitToCelsius`;
+  `fetchedAt` via `expect.any(Number)` vs fake timers; mock response as a real `Response` vs a
+  hand-made object.
+- **Decision & justification:** 50 °F → 10 °C, "ожидаемое число известно заранее, баг в
+  fahrenheitToCelsius его не «подкрасит»"; fake timers — "ловит и «забыла поле», и «положила строку»";
+  real `Response` — "даёт рабочие .ok, .status, .json() без as/any". Abort test, in the student's words:
+  "проверяет ровно одно — что функция её не проглатывает, а прокидывает наверх".
+- **Concepts explained:** A mocked `fetch` ignores the signal, so the abort test only checks
+  propagation.
+- **TODO:** Review points: fake timers used in only one of the two `fetchWeather` success tests;
+  `forecastUrl` hard-codes coordinates separately from `location`; exact-URL assertions depend on
+  query-param order.
