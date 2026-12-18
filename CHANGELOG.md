@@ -920,3 +920,32 @@
 - **Concepts explained:** —
 - **TODO:** The units → symbol mapping now exists in `tempFormatter` and in `SavedLocationItem`;
   commit (still uncommitted since `f51edc0`); step 4 — wire the list into `App`.
+
+## 2026-12-17 — Step 4 start: which callbacks need `useCallback`
+
+- **Did:** Previous work committed (`1fde6e0`). Student started wiring the list: a new
+  `src/hooks/use-saved-locations.ts` (`useReducer(savedReducer)`, `save/remove/refresh`,
+  `markLoaded/markFailed` in `useCallback`, `isSaved` via `isSameLocation`); `App`, `ResultCard`,
+  `SearchResult` and tests being edited (work in progress).
+- **Options considered:** `useCallback` for all four item callbacks vs only those with a consumer that
+  depends on reference stability.
+- **Decision & justification:** Only `onLoaded`/`onFailed` — "они попадают в зависимости эффекта в
+  useRefreshWeather … onRemove и onRefresh вызываются только из onClick: эффектов с ними нет,
+  мемоизированных детей тоже".
+- **Concepts explained:** —
+- **TODO:** Justify extracting `useSavedLocations` (not discussed before); how it will combine with
+  `useLocalStorage` (Feature 5); the two integration tests.
+
+## 2026-12-17 — Saved list wired into `App`; integration tests
+
+- **Did:** `App` uses `useSavedLocations()`; third section "Saved cities" with `SavedLocations`;
+  `isSaved` (via `isSameLocation`) → `SearchResult` → `ResultCard`, which shows a disabled "Saved".
+  Two integration tests: search in metric → switch to °F → Save → the list shows `7.4 °C` and
+  `Remove Berlin (°C)`; refreshing Minsk while Berlin refreshes does not restart Berlin's request
+  (exactly one extra Berlin weather call). 96 tests pass; lint, format, tsc clean. Coach's mutation:
+  removing `useCallback` from `markLoaded` or `markFailed` fails the second test ✓.
+- **Options considered:** —
+- **Decision & justification:** Implements the earlier decisions (search-time units, stable effect
+  callbacks, `isSaved` from one rule). Extracting `useSavedLocations`: reason not yet given.
+- **Concepts explained:** —
+- **TODO:** One-line reason for `useSavedLocations`; commit; Feature 5 plan.

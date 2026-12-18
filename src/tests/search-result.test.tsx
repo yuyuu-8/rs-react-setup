@@ -12,11 +12,13 @@ const berlin: FoundCity = {
   weather: { tempC: 7.4, code: 1, fetchedAt: 0 },
 };
 
-const renderResult = (state: SearchState) => {
+const renderResult = (state: SearchState, isSaved = false) => {
   const user = userEvent.setup();
   const onRetry = vi.fn();
   const onSave = vi.fn();
-  const view = render(<SearchResult state={state} onRetry={onRetry} onSave={onSave} />);
+  const view = render(
+    <SearchResult state={state} isSaved={isSaved} onRetry={onRetry} onSave={onSave} />,
+  );
   return { user, onRetry, onSave, ...view };
 };
 
@@ -39,6 +41,7 @@ it('hides the loading indicator once the result arrives', () => {
   rerender(
     <SearchResult
       state={{ status: 'found', value: berlin, units: 'metric' }}
+      isSaved={false}
       onRetry={onRetry}
       onSave={onSave}
     />,
@@ -75,4 +78,9 @@ it('saves the city together with the search units', async () => {
   const { user, onSave } = renderResult({ status: 'found', value: berlin, units: 'imperial' });
   await user.click(screen.getByRole('button', { name: 'Save' }));
   expect(onSave).toHaveBeenCalledWith(berlin, 'imperial');
+});
+
+it('shows a disabled "Saved" button for a city that is already saved', () => {
+  renderResult({ status: 'found', value: berlin, units: 'imperial' }, true);
+  expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled();
 });

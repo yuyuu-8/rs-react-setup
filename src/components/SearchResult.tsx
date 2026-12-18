@@ -5,11 +5,12 @@ import { ResultCard } from './ResultCard';
 
 interface SearchResultProps {
   state: SearchState;
+  isSaved: boolean;
   onRetry: () => void;
   onSave: (city: FoundCity, units: Units) => void;
 }
 
-export function SearchResult({ state, onRetry, onSave }: SearchResultProps) {
+export function SearchResult({ state, isSaved, onRetry, onSave }: SearchResultProps) {
   switch (state.status) {
     case 'idle':
       return null;
@@ -27,6 +28,8 @@ export function SearchResult({ state, onRetry, onSave }: SearchResultProps) {
         </div>
       );
     case 'found':
-      return <ResultCard city={state.value} units={state.units} onSave={onSave} />;
+      return (
+        <ResultCard city={state.value} units={state.units} isSaved={isSaved} onSave={onSave} />
+      );
   }
 }
